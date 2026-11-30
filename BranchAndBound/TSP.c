@@ -1,93 +1,102 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <ctype.h>
+#include <string.h>
 
-#define N 100
-#define INF 3.4e38
+#define MAXN 20
+#define INF 1e9
 
-typedef struct {float length; int first, last;}Edge;
-typedef struct {int n; Edge E[N][N];} Graph;
-Edge result[N];
+int     n;
+double  w[MAXN][MAXN]; //distance between city i and j
+int     tour[MAXN];    //result
 
-void readFile(Graph *G){
-    FILE *f = fopen("TSP1.txt", "r");
-    fscanf(f, "%d", &G->n);
-    for(int i = 0; i < G->n; i++){
-        for(int j = 0; j < G->n; j++){
-            fscanf(f, "%f", &G->E[i][j].length);
-            G->E[i][j].first = i;
-            G->E[i][j].last = j;
-        }
+int readFile(const char *fn){
+    FILE *f = fopen(fn, "r");
+    if(!f) return 0;
+    if(fscanf(f, "%d", &n) != 1 || n > MAXN){
+        fclose(f);
+        return 0;
     }
+    for(int i = 0; i < n; i++)
+        for(int j = 0; j < n; j++)  
+            if(fscanf(f, "%lf", &w[i][j]) != 1){
+                fclose(f);
+                return 0;
+            }
     fclose(f);
+    return 1;
 }
 
-void printGraph(Graph *G){
-    printf("Weight matrix:\n");
-    for(int i = 0; i < G->n; i++){
-        for(int j = 0; j < G->n; j++){
-            printf(" %c%c =%5.2f ", G->E[i][j].first + 'a', G->E[i][j].last + 'a', G->E[i][j].length);
-        }
-        printf("\n");
-    }
-}
-
-void printResult(Edge res[], int n){
-    float sum = 0;
-    printf("Solution:\n");
+void printMatrix(){
+    printf("Ma tran trong so cua do thi:\n");
     for(int i = 0; i < n; i++){
-        printf(" %c%c =%5.2f", res[i].first + 'a', res[i].last + 'a', res[i].length);
+        for(int j = 0; j < n; j++)
+            printf(" %c%c =%5.2f ", 'a'+i, 'a'+j, w[i][j]);
         printf("\n");
-        sum+=res[i].length;
-    }
-    printf("Tong do dai =%5.2f\n", sum);
-}
-
-int isCycle(Edge res[], int i, int next){
-    for(int j = 0; j < i; j++){
-        if(next == res[j].first) return 1;
-    }
-    return 0;
-}
-
-float lowerBound(Graph *G, float cost, int level){
-    float min = INF;
-    for(int i = 0; i < G->n; i++)
-        for(int j = 0; j < G->n; j++)
-            if(i != j && G->E[i][j].length < min)
-                min = G->E[i][j].length;
-    return cost + (G->n - level) * min;
-}
-
-void updateResult(Graph *G, float cost, float *best, Edge res[]){
-    int n = G->n;
-    res[n-1] = G->E[res[n-2].last][res[0].first];
-    cost += res[n-1].length;
-    if(cost < *best){
-        *best = cost;
-        for(int i = 0; i < n; i++) result[i] = res[i];
     }
 }
 
-void solveTSP(Graph *G, int i, int cur, float pCost, float *best, Edge res[]){
-    for(int next = 0; next < G->n; next++){
-        if(next == cur || isCycle(res, i, next)) continue;
-        float cost = pCost + G->E[cur][next].length;
-        if(lowerBound(G, cost, i+1) >= *best) continue;
-        res[i] = G->E[cur][next];
-        if (i == G->n - 2) updateResult(G, cost, best, res);
-        else solveTSP(G, i+1, next, cost, best, res);
+void printResult(){
+    double sum = 0;
+    printf("Phuong an tim duoc:\n");
+    for(int i = 0; i < n; i++){
+        int u = tour[i], v = tour[(i+1) % n];
+        printf(" %c%c = %5.2f\n", 'a' + u, 'a' + v, w[u][v]);
+        sum+=w[u][v];
     }
+    printf("Chu trinh:\n ");
+    for(int i = 0; i < n; i++)
+        printf("%c -> ", 'a' + tour[i]);
+    printf("%c\n", 'a'+tour[0]);
+    printf("Tong do dai cac canh cua chu trinh = %5.2f\n\n", sum);
+}
+
+double  best, minEdge;
+int     cur[MAXN], bestTour[MAXN], used[MAXN];
+void branchBound(int i, double cost){
+    int u = cur[i-1];
+    if(i == n){
+        double total = cost + w[u][cur[0]];
+        if(total < best){
+            best = total;
+            memcpy(bestTour, cur, sizeof cur);
+        }
+        return;
+    }
+    for(int v = 0; v < n; v++){
+        if(used[v]) continue;
+        double nc = cost + w[u][v];
+        double lb = nc + (n-i) * minEdge;
+        if(lb >= best) continue;
+        used[v] = 1;
+        cur[i] = v;
+        branchBound(i + 1, nc);
+        used[v] = 0;
+    }
+}
+
+void solveBB(int start){
+    minEdge = INF;
+    for(int i = 0; i < n; i++)
+        for(int j = 0; j < n; j++)
+            if(i != j && w[i][j] < minEdge) minEdge = w[i][j];
+    best = INF;
+    memset(used, 0, sizeof used);
+    cur[0] = start;
+    used[start] = 1;
+    branchBound(1, 0);
+    memcpy(tour, bestTour, sizeof tour);
 }
 
 int main(){
-    Graph G;
-    Edge x[N];
-    float best = INF;
-    readFile(&G);
-    printGraph(&G);
-    solveTSP(&G, 0, 0, 0, &best, x);
-    printResult(result, G.n);
-    return 0;
+    char s;
+    readFile("TSP1.txt");
+    printMatrix();
+    printf("Chon thanh pho xuat phat (a, b, ... %c): ", 'a' + n - 1);
+    scanf(" %c", &s);
+    solveBB(s - 'a');
+    printResult();
 }
+
+
+
 
